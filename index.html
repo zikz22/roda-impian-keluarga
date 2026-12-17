@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Roda Impian Keluarga</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css" />
+
+  <!-- Firebase SDK (Compat Version) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+  <!-- QRCode.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <h1>🎡 RODA IMPIAN KELUARGA</h1>
+      <p>Permainan Teka Perkataan Masa Nyata</p>
+    </header>
+
+    <!-- 1. HALAMAN UTAMA (LOBBY) -->
+    <div id="lobbyView" class="card">
+      <div id="roleTabs" class="role-tabs">
+        <button type="button" id="tabPlayer" class="role-tab active" onclick="switchLobbyRole('player')">🎮 Mod Pemain</button>
+        <button type="button" id="tabHost" class="role-tab" onclick="switchLobbyRole('host')">👑 Mod Hos</button>
+      </div>
+
+      <div id="qrLockedNotice" class="qr-locked-notice hidden">
+        🔒 Anda menyertai melalui pautan QR Code. Akses ke Mod Hos dikunci untuk pemain.
+      </div>
+
+      <!-- Borang Pemain -->
+      <div id="playerLobbyForm">
+        <div class="form-group">
+          <label for="playerName">Nama Panggilan Pemain</label>
+          <input type="text" id="playerName" placeholder="Masukkan nama panggilan anda" maxlength="16" />
+        </div>
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="playerRoomCode">Kod Bilik</label>
+            <input type="text" id="playerRoomCode" placeholder="Kod bilik" maxlength="12" style="text-transform: uppercase;" />
+          </div>
+          <div class="form-group">
+            <label for="playerPasscode">Passcode Bilik</label>
+            <input type="text" id="playerPasscode" placeholder="Passcode" maxlength="8" style="text-transform: uppercase;" />
+          </div>
+        </div>
+        <button type="button" class="btn-primary btn-full" onclick="joinAsPlayer()">🎮 Masuk ke Ruang Menunggu</button>
+      </div>
+
+      <!-- Borang Hos -->
+      <div id="hostLobbyForm" class="hidden">
+        <p style="font-size: 0.8rem; color: #6b7280; margin-bottom: 10px; background: #fef3c7; padding: 8px 10px; border-radius: 8px;">
+          ℹ️ <strong>Peranan Hos:</strong> Anda mengawal permainan di tab ini, dan boleh membuka skrin tontonan TV/Monitor dalam tab web berasingan tanpa mengganggu kawalan Hos.
+        </p>
+
+        <div class="form-group">
+          <label for="hostGeminiKeyInput">Kunci API Gemini (Untuk Jana Kod Bilik, Passcode & Soalan AI)</label>
+          <input type="password" id="hostGeminiKeyInput" placeholder="Tampal kunci API Gemini anda di sini" onchange="syncGeminiKey('hostGeminiKeyInput')" />
+        </div>
+
+        <button type="button" id="genRoomAiBtn" class="btn-purple btn-full" style="margin-bottom: 12px;" onclick="generateRoomAndPasscodeWithAI()">
+          ✨ Jana Kod Bilik & Passcode Guna AI
+        </button>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="hostRoomCode">Kod Bilik</label>
+            <input type="text" id="hostRoomCode" placeholder="Kod bilik" maxlength="12" style="text-transform: uppercase;" />
+          </div>
+          <div class="form-group">
+            <label for="hostPasscode">Passcode Bilik</label>
+            <input type="text" id="hostPasscode" placeholder="Passcode" maxlength="8" style="text-transform: uppercase;" />
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="hostGameMode">Pilih Mod Permainan</label>
+            <select id="hostGameMode">
+              <option value="CLASSIC">🎡 Klasik (Standard)</option>
+              <option value="SPEED">⏱️ Pecutan Masa (25s)</option>
+              <option value="TEAM">⚔️ Pasukan (Merah vs Biru)</option>
+              <option value="VOWEL_PLUS">💎 Beli Vokal & Roda Khas</option>
+              <option value="NO_CLUE">🕵️ Teka Tanpa Petunjuk</option>
+              <option value="MIX">🔥 Mod Campuran (Semua!)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="hostMaxPlayers">Had Maksimum Pemain</label>
+            <select id="hostMaxPlayers">
+              <option value="2">2 Pemain</option>
+              <option value="3">3 Pemain</option>
+              <option value="4">4 Pemain</option>
+              <option value="5">5 Pemain</option>
+              <option value="6">6 Pemain</option>
+              <option value="8" selected>8 Pemain (Lalai)</option>
+              <option value="10">10 Pemain</option>
+              <option value="12">12 Pemain</option>
+              <option value="16">16 Pemain</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+            <input type="checkbox" id="openTvTabOnStartCheckbox" style="width:auto;" />
+            <span>📺 Buka terus tab tontonan TV / Monitor apabila buka bilik</span>
+          </label>
+        </div>
+
+        <button type="button" class="btn-secondary btn-full" onclick="joinAsHost()">👑 Buka Bilik & Ruang Menunggu</button>
+      </div>
+    </div>
+
+    <!-- 2. HALAMAN PERMAINAN & RUANG MENUNGGU -->
+    <div id="gameView" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+
+      <!-- Bar Maklumat Bilik -->
+      <div class="room-header">
+        <div>Bilik: <span id="displayRoomCode" class="badge">-</span></div>
+        <div>Pass: <span id="displayPasscode" class="badge">-</span></div>
+        <div><span id="displayHeaderMode" class="mode-pill">KLASIK</span></div>
+        <div>
+          <span id="displayRoleBadge" class="role-badge">PEMAIN</span>
+          <strong id="displayPlayerName" style="margin-left: 4px;">-</strong>
+        </div>
+        <div style="display:flex; gap:5px;">
+          <button type="button" id="openTvTabHeaderBtn" class="hidden" onclick="openTvDisplayTab()" style="padding: 4px 10px; font-size: 0.75rem; background: #fde047; color: #064e3b;">📺 Buka Tab TV</button>
+          <button type="button" id="fullscreenBtn" class="hidden" onclick="toggleFullscreen()" style="padding: 4px 10px; font-size: 0.75rem; background: rgba(255,255,255,0.2); color: white;">⛶ Skrin Penuh</button>
+          <button type="button" onclick="leaveRoom()" style="padding: 4px 10px; font-size: 0.75rem; background: rgba(255,255,255,0.2); color: white;">Keluar</button>
+        </div>
+      </div>
+
+      <!-- RUANG MENUNGGU SEBELUM PERMAINAN BERMULA -->
+      <div id="waitingRoomCard" class="card waiting-card hidden">
+        <div class="waiting-status-pill">⏳ RUANG MENUNGGU (WAITING ROOM)</div>
+        <h2 style="font-size: 1.15rem; margin-bottom: 4px;">Menunggu Hos Memulakan Permainan</h2>
+        <p id="playerCountSummary" style="font-size: 0.85rem; color: #065f46; font-weight: 700;">Slot Pemain: 0 / 8</p>
+
+        <div id="waitingModeDescription" class="mode-desc-banner">
+          <strong>Mod Aktif:</strong> Klasik
+        </div>
+
+        <div id="playerTeamPicker" class="team-selector-box hidden">
+          <div style="font-size: 0.82rem; font-weight: 700; color: #334155;">⚔️ Pilih Pasukan Anda Sebelum Mula:</div>
+          <div class="team-btn-grid">
+            <button type="button" id="btnJoinRed" class="team-btn-red" onclick="selectPlayerTeam('RED')">🔴 Tim Merah</button>
+            <button type="button" id="btnJoinBlue" class="team-btn-blue" onclick="selectPlayerTeam('BLUE')">🔵 Tim Biru</button>
+          </div>
+        </div>
+
+        <div id="waitingPlayerList" class="player-slot-list"></div>
+
+        <div id="waitingQrSection" class="qr-box hidden">
+          <div class="qr-hint">📱 Imbas QR Code untuk sertai bilik ini (Kod & Passcode auto-isi):</div>
+          <div id="qrcodeWaiting"></div>
+          <div class="passcode-chip">Passcode: <span id="qrPasscodeLabel">-</span></div>
+          <button type="button" class="btn-outline" style="padding: 6px 12px; font-size: 0.78rem;" onclick="copyInviteLink()">
+            🔗 Salin Pautan Jemputan
+          </button>
+        </div>
+
+        <div id="hostWaitingControls" class="hidden" style="margin-top: 10px; text-align: left;">
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="liveGameModeSelect">Tukar Mod Permainan</label>
+              <select id="liveGameModeSelect" onchange="updateGameModeLive()">
+                <option value="CLASSIC">🎡 Klasik</option>
+                <option value="SPEED">⏱️ Pecutan Masa (25s)</option>
+                <option value="TEAM">⚔️ Pasukan (Merah vs Biru)</option>
+                <option value="VOWEL_PLUS">💎 Beli Vokal & Roda Khas</option>
+                <option value="NO_CLUE">🕵️ Teka Tanpa Petunjuk</option>
+                <option value="MIX">🔥 Mod Campuran (Semua!)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="liveMaxPlayersSelect">Had Maksimum Pemain</label>
+              <select id="liveMaxPlayersSelect" onchange="updateMaxPlayersLive()">
+                <option value="2">2 Pemain</option>
+                <option value="3">3 Pemain</option>
+                <option value="4">4 Pemain</option>
+                <option value="5">5 Pemain</option>
+                <option value="6">6 Pemain</option>
+                <option value="8">8 Pemain</option>
+                <option value="10">10 Pemain</option>
+                <option value="12">12 Pemain</option>
+                <option value="16">16 Pemain</option>
+              </select>
+            </div>
+          </div>
+          <button type="button" class="btn-primary btn-full" onclick="startGameFromWaitingRoom()">
+            🚀 Mula Permainan Sekarang
+          </button>
+        </div>
+      </div>
+
+      <!-- ZON PERMAINAN AKTIF -->
+      <div id="activePlayZone" class="hidden" style="display: flex; flex-direction: column; gap: 12px;">
+
+        <div class="tv-left-col" style="display: flex; flex-direction: column; gap: 12px;">
+          <div id="speedTimerBar" class="timer-bar safe hidden">
+            <span>⏱️ MASA GILIRAN</span>
+            <span id="speedTimerDisplay">25 saat</span>
+          </div>
+
+          <div class="board-container">
+            <div class="board-meta">
+              <div id="displayCategory" class="category-banner">KATEGORI</div>
+              <div id="displayLevel" class="level-banner">TAHAP: MUDAH</div>
+              <div id="displayBoardMode" class="mode-banner">MOD KLASIK</div>
+            </div>
+            <div id="wordBoard" class="word-board"></div>
+            <div class="clue-box">
+              💡 <strong>Petunjuk:</strong> <span id="displayClue">Menunggu hos memulakan pusingan...</span>
+              <div id="unlockClueAction" class="hidden" style="margin-top: 8px;">
+                <button type="button" id="btnBuyClue" class="btn-secondary" style="padding: 6px 12px; font-size: 0.78rem;" onclick="revealClueWithPenalty()">
+                  🔓 Buka Petunjuk (-200 mata)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="turnBanner" class="turn-banner">
+            Menunggu pemain menyertai bilik...
+          </div>
+
+          <div id="playerKeyboardCard" class="card">
+            <label id="keyboardInstructionLabel" style="margin-bottom: 8px;">
+              Pilih Huruf (A-Z) <span style="font-weight: 400; font-size: 0.75rem;">(Kuning = Vokal)</span>
+            </label>
+            <div id="keyboard" class="keyboard"></div>
+
+            <div class="solve-box">
+              <input type="text" id="solveInput" placeholder="Teka keseluruhan jawapan (+500 bonus)..." />
+              <button type="button" id="solveBtn" class="btn-accent" onclick="solvePuzzle()" disabled>Jawab!</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tv-right-col" style="display: flex; flex-direction: column; gap: 12px;">
+          <div class="card wheel-section">
+            <div class="wheel-wrapper">
+              <div class="wheel-pointer"></div>
+              <canvas id="wheelCanvas" width="300" height="300"></canvas>
+            </div>
+            <div id="wheelResultText" class="wheel-status">Putar roda apabila tiba giliran pemain!</div>
+            <button type="button" id="spinBtn" class="btn-secondary btn-full" onclick="spinWheel()" disabled>
+              🎡 PUTAR RODA IMPIAN
+            </button>
+          </div>
+
+          <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <h3 style="font-size: 1rem;">🏆 Papan Markah</h3>
+              <span id="leaderboardLimitBadge" style="font-size: 0.75rem; color: #6b7280;">0 / 8 Pemain</span>
+            </div>
+
+            <div id="teamScoreboard" class="team-scoreboard hidden">
+              <div class="team-card red">
+                <div style="font-size: 0.78rem;">🔴 TIM MERAH</div>
+                <div id="redTeamTotalScore" style="font-size: 1.2rem;">0 mata</div>
+              </div>
+              <div class="team-card blue">
+                <div style="font-size: 0.78rem;">🔵 TIM BIRU</div>
+                <div id="blueTeamTotalScore" style="font-size: 1.2rem;">0 mata</div>
+              </div>
+            </div>
+
+            <div id="leaderboardList" class="leaderboard-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL KAWALAN HOS (ADMIN SAHAJA) -->
+      <div id="adminPanel" class="card admin-panel hidden">
+        <div class="admin-title">
+          <span>👑 PANEL KAWALAN HOS</span>
+          <div style="display: flex; gap: 5px; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="openTvDisplayTab()">📺 Buka Tab TV / Monitor</button>
+            <button type="button" id="hostRevealClueBtn" class="btn-outline hidden" style="padding: 4px 8px; font-size: 0.72rem;" onclick="hostRevealClueFree()">💡 Buka Petunjuk</button>
+            <button type="button" class="btn-outline" style="padding: 4px 8px; font-size: 0.72rem;" onclick="returnToWaitingRoom()">⏳ Ruang Menunggu</button>
+            <button type="button" class="btn-outline" style="padding: 4px 8px; font-size: 0.72rem;" onclick="nextTurnManual()">Langkau ⏭️</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="adminGameModeSelect">Mod Permainan Aktif</label>
+          <select id="adminGameModeSelect" onchange="updateGameModeFromAdmin()">
+            <option value="CLASSIC">🎡 Klasik (Standard)</option>
+            <option value="SPEED">⏱️ Pecutan Masa (25s)</option>
+            <option value="TEAM">⚔️ Pasukan (Merah vs Biru)</option>
+            <option value="VOWEL_PLUS">💎 Beli Vokal & Roda Khas</option>
+            <option value="NO_CLUE">🕵️ Teka Tanpa Petunjuk</option>
+            <option value="MIX">🔥 Mod Campuran (Semua!)</option>
+          </select>
+        </div>
+
+        <div class="ai-box">
+          <div class="ai-box-title">✨ Penjana Kategori, Perkataan & Petunjuk AI</div>
+
+          <div class="auto-ai-row">
+            <label for="autoGenerateAiToggle" style="margin:0; display:flex; align-items:center; gap:8px; cursor:pointer; color:#4c1d95;">
+              <input type="checkbox" id="autoGenerateAiToggle" style="width:auto;" onchange="updateAutoGenerateAiSetting()" />
+              <span>🤖 Auto-Jana Soalan Baharu Selepas Tamat Pusingan</span>
+            </label>
+            <span id="autoAiStatusBadge" style="font-size:0.72rem; padding:2px 8px; border-radius:6px; background:#ede9fe; color:#5b21b6;">OFF</span>
+          </div>
+
+          <div class="form-group">
+            <label for="geminiApiKeyInput">Kunci API Gemini</label>
+            <input type="password" id="geminiApiKeyInput" placeholder="Tampal kunci API Gemini anda di sini" onchange="syncGeminiKey('geminiApiKeyInput')" />
+          </div>
+
+          <div class="grid-2">
+            <div class="form-group">
+              <label for="aiTopicInput">Tema / Kategori (Pilihan)</label>
+              <input type="text" id="aiTopicInput" placeholder="Masukkan tema" />
+            </div>
+            <div class="form-group">
+              <label for="aiLevelSelect">Tahap (Level)</label>
+              <select id="aiLevelSelect">
+                <option value="Mudah">🟢 Mudah</option>
+                <option value="Sederhana" selected>🟡 Sederhana</option>
+                <option value="Sukar">🔴 Sukar</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="button" id="aiGenerateBtn" class="btn-purple btn-full" onclick="generatePuzzleWithAI()">
+            ✨ Jana Soalan Baharu Guna AI
+          </button>
+        </div>
+
+        <div class="form-group">
+          <label for="presetCategory">Atau Pilih Kategori Terbina Dalam / Manual</label>
+          <select id="presetCategory" onchange="populatePresetWords()">
+            <option value="Makanan Malaysia">🍜 Makanan Malaysia</option>
+            <option value="Peribahasa">📜 Peribahasa Melayu</option>
+            <option value="Tempat Menarik">🏝️ Tempat Menarik</option>
+            <option value="Benda di Rumah">🏠 Benda di Rumah</option>
+            <option value="CUSTOM">✍️ Hasil AI / Tulis Sendiri...</option>
+          </select>
+        </div>
+
+        <div id="presetWordGroup" class="form-group">
+          <label for="presetWordSelect">Pilih Perkataan Rahsia</label>
+          <select id="presetWordSelect" onchange="applyPresetSelection()"></select>
+        </div>
+
+        <div class="grid-2">
+          <div class="form-group">
+            <label for="categoryInput">Nama Kategori</label>
+            <input type="text" id="categoryInput" style="text-transform: uppercase;" />
+          </div>
+          <div class="form-group">
+            <label for="levelInput">Tahap (Level)</label>
+            <select id="levelInput">
+              <option value="Mudah">Mudah</option>
+              <option value="Sederhana">Sederhana</option>
+              <option value="Sukar">Sukar</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="secretWordInput">Perkataan Rahsia (Huruf A-Z & Jarak sahaja)</label>
+          <input type="text" id="secretWordInput" style="text-transform: uppercase;" />
+        </div>
+
+        <div class="form-group">
+          <label for="secretClueInput">Petunjuk (Clue)</label>
+          <input type="text" id="secretClueInput" />
+        </div>
+
+        <div class="btn-group">
+          <button type="button" class="btn-primary" onclick="startNewRound()">▶️ Hantar ke Papan</button>
+          <button type="button" class="btn-danger" onclick="resetAllScores()">🔄 Reset Markah</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/turnManager.js"></script>
+  <script src="./js/aiGenerator.js"></script>
+  <script src="./js/ui.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
